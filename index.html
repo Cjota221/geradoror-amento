@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerador de Orçamentos e Folhas de Produção</title>
+    
+    <!-- 
+        INSTRUÇÕES DE USO:
+        1. Abra este arquivo em um navegador de internet moderno (Google Chrome, Firefox, Edge).
+        2. O sistema funciona 100% offline. Todos os dados são salvos no seu navegador.
+        3. Para começar, arraste e solte as imagens dos seus produtos na área "1. Enviar Imagens".
+        4. Clique em "+ Adicionar Modelo" para criar um novo produto no seu orçamento.
+        5. Use as "Ferramentas em Massa" para definir uma grade padrão e selecionar as cores que serão aplicadas a todos os modelos.
+        6. Preencha as informações da empresa e observações no resumo do pedido (coluna da direita).
+        7. Use os botões no topo para Limpar, Exportar (JSON), Importar (JSON) e Gerar PDF.
+    -->
+
+    <!-- Bibliotecas via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://kit.fontawesome.com/a076d05399.js" crossorigin="anonymous"></script> <!-- Ícones -->
+
+    <style>
+        /* Estilos personalizados e para impressão */
+        :root {
+            --primary-color: #4f46e5;
+            --secondary-color: #10b981;
+        }
+        body {
+            background-color: #f3f4f6;
+            scroll-behavior: smooth;
+        }
+        .main-grid {
+            grid-template-columns: 300px 1fr 380px;
+        }
+        .print-only { display: none; }
+        .no-print { display: block; }
+        
+        .drag-over {
+            border-style: solid;
+            border-color: var(--primary-color);
+            transform: scale(1.02);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            transition: opacity 0.2s ease-in-out;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 0.5rem;
+            max-width: 90vw;
+            max-height: 90vh;
+            overflow-y: auto;
+            transform: scale(0.95);
+            transition: transform 0.2s ease-in-out;
+        }
+        .modal-overlay:not(.hidden) .modal-content {
+            transform: scale(1);
+        }
+
+        input:invalid {
+           border-color: #ef4444;
+        }
+        
+        /* Estilos de Impressão */
+        @media print {
+            body { background-color: #fff; }
+            .main-grid { display: block; }
+            .print-only { display: block; }
+            .no-print { display: none; }
+            #pdf-content {
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .page-break { page-break-after: always; }
+        }
+    </style>
+</head>
+<body class="font-sans text-gray-800">
+
+    <div id="app" class="p-4 md:p-8">
+        
+        <header class="bg-white p-6 rounded-lg shadow-md mb-8 no-print">
+            <div class="flex flex-wrap justify-between items-center gap-4">
+                <h1 class="text-3xl font-bold text-gray-800">Gerador de Orçamentos</h1>
+                <div class="flex items-center gap-4">
+                     <button onclick="app.importJson()" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg transition-colors">Importar JSON</button>
+                    <button onclick="app.exportJson()" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition-colors">Exportar JSON</button>
+                    <button onclick="app.generatePdf()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition-colors">Gerar PDF</button>
+                    <button onclick="app.clearAllData()" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg transition-colors">Limpar Tudo</button>
+                </div>
+            </div>
+        </header>
+
+        <div id="bulk-tools" class="bg-white p-6 rounded-lg shadow-md mb-8 no-print">
+            <h3 class="font-bold text-xl mb-4 border-b pb-2">Ferramentas em Massa</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div class="space-y-4">
+                    <h4 class="font-semibold">1. Defina a Grade Padrão</h4>
+                    <div id="master-grid-inputs" class="grid grid-cols-5 sm:grid-cols-9 gap-2 p-2 bg-gray-50 rounded-md">
+                        <!-- JS vai gerar os inputs da grade aqui -->
+                    </div>
+                    <button onclick="app.applyMasterGrid()" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-4 rounded-lg">Aplicar Grade em Todos</button>
+                </div>
+                 <div class="space-y-4">
+                    <h4 class="font-semibold">2. Selecione as Cores</h4>
+                     <div id="master-colors-inputs" class="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 p-2 bg-gray-50 rounded-md">
+                        <!-- JS vai gerar os checkboxes de cores aqui -->
+                    </div>
+                    <button onclick="app.applyMasterColors()" class="w-full bg-sky-500 hover:bg-sky-600 text-white font-bold py-2 px-4 rounded-lg">Aplicar Cores em Todos</button>
+                </div>
+            </div>
+        </div>
+
+        <main class="grid gap-8 lg:main-grid">
+            
+            <!-- COLUNA 1: UPLOAD DE IMAGENS -->
+            <aside id="image-panel" class="bg-white p-6 rounded-lg shadow-md no-print space-y-6 self-start">
+                <h2 class="text-xl font-bold border-b pb-2">1. Enviar Imagens</h2>
+                <div id="drop-zone" class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center cursor-pointer transition-all hover:bg-gray-50">
+                    <p class="text-gray-500">Arraste e solte imagens aqui ou clique para selecionar</p>
+                    <input type="file" id="file-input" multiple accept="image/*" class="hidden">
+                </div>
+                <div id="image-gallery" class="grid grid-cols-3 gap-2 max-h-96 overflow-y-auto">
+                    <!-- Miniaturas das imagens aparecerão aqui -->
+                </div>
+            </aside>
+
+            <!-- COLUNA 2: MODELOS -->
+            <section id="models-panel" class="space-y-6">
+                <div class="flex justify-between items-center no-print">
+                    <h2 class="text-xl font-bold">2. Modelos do Pedido</h2>
+                    <button onclick="app.addModel()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition-colors">+ Adicionar Modelo</button>
+                </div>
+                <div id="models-list" class="space-y-4">
+                    <!-- Modelos serão inseridos aqui -->
+                </div>
+            </section>
+
+            <!-- COLUNA 3: RESUMO DO PEDIDO -->
+            <aside id="summary-panel" class="bg-white p-6 rounded-lg shadow-md no-print self-start">
+                 <h2 class="text-xl font-bold border-b pb-2 mb-4">3. Resumo do Pedido</h2>
+                 <div id="summary-details" class="space-y-4">
+                    <!-- Detalhes do resumo aqui -->
+                 </div>
+            </aside>
+
+        </main>
+    </div>
+
+    <!-- MODAL PARA SELEÇÃO DE IMAGEM -->
+    <div id="image-selector-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <h3 class="text-xl font-bold mb-4">Selecione uma imagem principal</h3>
+            <div id="modal-image-gallery" class="grid grid-cols-4 md:grid-cols-6 gap-4"></div>
+            <div class="mt-6 text-right">
+                <button onclick="app.closeImageSelector()" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg transition-colors">Cancelar</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- MODAL DE ALERTA/CONFIRMAÇÃO -->
+    <div id="alert-modal" class="modal-overlay hidden">
+        <div class="modal-content max-w-sm text-center">
+            <p id="alert-message" class="mb-6"></p>
+            <div id="alert-buttons" class="flex justify-center gap-4">
+                <!-- Botões serão inseridos aqui -->
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTEÚDO PARA PDF (invisível) -->
+    <div id="pdf-container" class="print-only">
+        <div id="pdf-content" class="p-8 bg-white">
+            <!-- Cabeçalho do PDF -->
+            <header id="pdf-header" class="flex justify-between items-start border-b-2 border-gray-800 pb-4 mb-8">
+                <div class="flex items-center gap-4">
+                    <img id="pdf-logo" src="https://placehold.co/150x50/e2e8f0/e2e8f0?text=." alt="Logo" class="w-36 h-auto">
+                    <div>
+                        <p id="pdf-company-name-static" class="text-2xl font-bold"></p>
+                        <p id="pdf-company-cnpj-static" class="text-sm text-gray-600"></p>
+                        <p id="pdf-company-contact-static" class="text-sm text-gray-600"></p>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <h2 class="text-2xl font-bold text-gray-800">ORÇAMENTO</h2>
+                    <p class="text-sm"><strong>Nº:</strong> <span id="pdf-quote-number"></span></p>
+                    <p class="text-sm"><strong>Data:</strong> <span id="pdf-quote-date"></span></p>
+                </div>
+            </header>
+            
+            <!-- Conteúdo Principal do PDF -->
+            <main id="pdf-main-content" class="mb-8">
+                <!-- A lista de modelos para o PDF será inserida aqui -->
+            </main>
+            
+            <!-- Rodapé do PDF -->
+            <footer id="pdf-footer" class="border-t pt-4">
+                <div class="flex justify-between items-end">
+                    <div class="w-2/3">
+                        <h4 class="font-bold mb-1">Observações Gerais:</h4>
+                        <div id="pdf-general-notes-static" class="text-xs whitespace-pre-wrap"></div>
+                    </div>
+                    <div class="w-1/3 text-center">
+                        <div class="w-full h-px bg-gray-600 mt-12 mb-1"></div>
+                        <p class="text-sm">Assinatura</p>
+                    </div>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+
+    <script>
+    // --- MÓDULO DE BANCO DE DADOS (IndexedDB) ---
+    const db = {
+        _db: null,
+        init: function(callback) {
+            const request = indexedDB.open('QuoteGeneratorDB', 1);
+            request.onerror = (event) => console.error("Erro no IndexedDB:", event.target.errorCode);
+            request.onsuccess = (event) => {
+                this._db = event.target.result;
+                if (callback) callback();
+            };
+            request.onupgradeneeded = (event) => {
+                const db = event.target.result;
+                if (!db.objectStoreNames.contains('images')) {
+                    db.createObjectStore('images', { keyPath: 'id' });
+                }
+            };
+        },
+        addImage: function(image, callback) {
+            const transaction = this._db.transaction(['images'], 'readwrite');
+            const store = transaction.objectStore('images');
+            const request = store.put(image);
+            request.onsuccess = () => callback ? callback() : null;
+            request.onerror = (e) => console.error('Erro ao adicionar imagem ao DB', e);
+        },
+        getAllImages: function(callback) {
+            if (!this._db) return callback([]);
+            const transaction = this._db.transaction(['images']);
+            const store = transaction.objectStore('images');
+            const request = store.getAll();
+            request.onsuccess = (event) => callback(event.target.result);
+            request.onerror = (e) => console.error('Erro ao buscar imagens do DB', e);
+        },
+        removeImage: function(id, callback) {
+            const transaction = this._db.transaction(['images'], 'readwrite');
+            const store = transaction.objectStore('images');
+            const request = store.delete(id);
+            request.onsuccess = () => callback ? callback() : null;
+        },
+        clearImages: function(callback) {
+             const transaction = this._db.transaction(['images'], 'readwrite');
+             const store = transaction.objectStore('images');
+             const request = store.clear();
+             request.onsuccess = () => callback ? callback() : null;
+        }
+    };
+
+
+    const App = function() {
+
+        let state = {
+            images: [], // { id: string, dataUrl: string } - Cache em memória
+            models: [], // { id, name, imageId, price, notes, variants: [{id, color, sizes}] }
+            config: {
+                companyName: 'Nome da Sua Empresa',
+                companyCnpj: '00.000.000/0001-00',
+                companyContact: 'contato@empresa.com.br',
+                logo: 'https://placehold.co/150x50/e2e8f0/e2e8f0?text=.',
+                discountType: 'percentage',
+                discountValue: 0,
+                shipping: 0,
+                generalNotes: '',
+                sizeRange: { min: 34, max: 42 }
+            }
+        };
+
+        let currentModelIdForImageSelection = null;
+
+        const showAlert = (message) => {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('alert-modal');
+                document.getElementById('alert-message').textContent = message;
+                const buttonsContainer = document.getElementById('alert-buttons');
+                buttonsContainer.innerHTML = `<button id="alert-ok" class="bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg">OK</button>`;
+                modal.classList.remove('hidden');
+                document.getElementById('alert-ok').onclick = () => {
+                    modal.classList.add('hidden');
+                    resolve(true);
+                };
+            });
+        };
+
+        const showConfirm = (message) => {
+             return new Promise((resolve) => {
+                const modal = document.getElementById('alert-modal');
+                document.getElementById('alert-message').textContent = message;
+                const buttonsContainer = document.getElementById('alert-buttons');
+                buttonsContainer.innerHTML = `
+                    <button id="confirm-cancel" class="bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-lg">Cancelar</button>
+                    <button id="confirm-ok" class="bg-red-500 text-white font-bold py-2 px-4 rounded-lg">Confirmar</button>
+                `;
+                modal.classList.remove('hidden');
+                document.getElementById('confirm-ok').onclick = () => {
+                    modal.classList.add('hidden');
+                    resolve(true);
+                };
+                 document.getElementById('confirm-cancel').onclick = () => {
+                    modal.classList.add('hidden');
+                    resolve(false);
+                };
+            });
+        };
+
+        const init = () => {
+            db.init(() => {
+                console.log("App e DB inicializados.");
+                loadState();
+                setupEventListeners();
+            });
+        };
+
+        const saveState = () => {
+            const stateToSave = {
+                models: state.models,
+                config: state.config
+            };
+            try {
+                localStorage.setItem('quoteGeneratorData', JSON.stringify(stateToSave));
+            } catch (error) {
+                console.error("Erro ao salvar o estado:", error);
+                showAlert("Não foi possível salvar os dados. O armazenamento local pode estar cheio.");
+            }
+        };
+
+        const loadState = () => {
+            const savedState = localStorage.getItem('quoteGeneratorData');
+            if (savedState) {
+                const parsed = JSON.parse(savedState);
+                state.models = parsed.models || [];
+                state.config = { ...state.config, ...parsed.config };
+            }
+            db.getAllImages(imagesFromDb => {
+                state.images = imagesFromDb || [];
+                renderAll();
+            });
+        };
+
+        const setupEventListeners = () => {
+            const dropZone = document.getElementById('drop-zone');
+            const fileInput = document.getElementById('file-input');
+            dropZone.addEventListener('click', () => fileInput.click());
+            dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+            dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+            dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag-over'); handleFiles(e.dataTransfer.files); });
+            fileInput.addEventListener('change', e => handleFiles(e.target.files));
+        };
+        
+        const renderAll = () => {
+            renderMasterTools();
+            renderImageGallery();
+            renderModels();
+            renderSummary();
+        };
+
+        const renderMasterTools = () => {
+            const masterGridContainer = document.getElementById('master-grid-inputs');
+            let gridHtml = '';
+            const { min, max } = state.config.sizeRange;
+            for (let i = min; i <= max; i++) {
+                gridHtml += `
+                    <div class="text-center">
+                        <label class="text-xs font-bold">${i}</label>
+                        <input type="number" data-size="${i}" min="0" class="w-full text-center rounded-md border-gray-300 shadow-sm text-sm p-1" placeholder="0">
+                    </div>
+                `;
+            }
+            masterGridContainer.innerHTML = gridHtml;
+
+            const masterColorsContainer = document.getElementById('master-colors-inputs');
+            const predefinedColors = ['Preto', 'Branco', 'Nude', 'Caramelo', 'Rose', 'Ouro Light', 'Prata'];
+            masterColorsContainer.innerHTML = predefinedColors.map(color => `
+                <label class="flex items-center space-x-2 p-1 rounded-md hover:bg-gray-100 cursor-pointer">
+                    <input type="checkbox" value="${color}" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:border-indigo-300 focus:ring focus:ring-offset-0 focus:ring-indigo-200 focus:ring-opacity-50">
+                    <span class="text-sm">${color}</span>
+                </label>
+            `).join('');
+        };
+
+        const handleFiles = (files) => {
+            [...files].filter(file => file.type.startsWith('image/')).forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const id = `img_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    const newImage = { id, dataUrl: e.target.result };
+                    db.addImage(newImage, () => {
+                        state.images.push(newImage);
+                        renderImageGallery();
+                    });
+                };
+                reader.readAsDataURL(file);
+            });
+        };
+
+        const renderImageGallery = () => {
+            const gallery = document.getElementById('image-gallery');
+            gallery.innerHTML = state.images.map(img => `
+                <div class="relative group">
+                    <img src="${img.dataUrl}" alt="Thumbnail" class="w-full h-full object-cover rounded-md aspect-square">
+                    <button onclick="app.removeImage('${img.id}')" class="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity">&times;</button>
+                </div>
+            `).join('');
+        };
+        
+        const removeImage = async (id) => {
+            if (!await showConfirm('Tem certeza que deseja remover esta imagem? Ela será desassociada de todos os modelos.')) return;
+            db.removeImage(id, () => {
+                state.images = state.images.filter(img => img.id !== id);
+                state.models.forEach(model => { if(model.imageId === id) model.imageId = null; });
+                renderAll();
+                saveState();
+            });
+        };
+
+        const openImageSelector = (modelId) => {
+            currentModelIdForImageSelection = modelId;
+            const modalGallery = document.getElementById('modal-image-gallery');
+            modalGallery.innerHTML = state.images.map(img => `<img src="${img.dataUrl}" onclick="app.selectImageForModel('${img.id}')" class="w-full h-full object-cover rounded-md aspect-square cursor-pointer hover:scale-105 hover:shadow-lg transition-transform">`).join('');
+            document.getElementById('image-selector-modal').classList.remove('hidden');
+        };
+
+        const closeImageSelector = () => {
+            document.getElementById('image-selector-modal').classList.add('hidden');
+            currentModelIdForImageSelection = null;
+        };
+
+        const selectImageForModel = (imageId) => {
+            const model = state.models.find(m => m.id === currentModelIdForImageSelection);
+            if (model) {
+                model.imageId = imageId;
+                renderModels();
+                saveState();
+            }
+            closeImageSelector();
+        };
+
+        const generateDefaultSizes = () => {
+             const sizes = [];
+             for(let i = state.config.sizeRange.min; i <= state.config.sizeRange.max; i++){
+                 sizes.push({ size: i.toString(), qty: 0 });
+             }
+             return sizes;
+        };
+        
+        // --- MANIPULAÇÃO DE MODELOS E VARIANTES ---
+        const addModel = () => {
+            const newModel = {
+                id: `model_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+                name: 'Novo Modelo',
+                imageId: null,
+                price: 0,
+                notes: '',
+                variants: [
+                    {
+                        id: `variant_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+                        color: '',
+                        sizes: generateDefaultSizes()
+                    }
+                ]
+            };
+            state.models.push(newModel);
+            renderModels(); // Renderiza a lista de modelos inteira para incluir o novo
+            saveState();
+            // Scroll para o novo elemento após um pequeno delay para garantir que foi renderizado
+            setTimeout(() => document.getElementById(newModel.id)?.scrollIntoView({ behavior: 'smooth' }), 100);
+        };
+
+        const removeModel = async (id) => {
+            if (!await showConfirm('Tem certeza que deseja remover este modelo?')) return;
+            state.models = state.models.filter(m => m.id !== id);
+            renderAll();
+            saveState();
+        };
+        
+        const updateModel = (id, field, value) => {
+            const model = state.models.find(m => m.id === id);
+            if(model) {
+                model[field] = value;
+                renderSummary(); 
+                if (field === 'price') renderModel(id);
+                saveState();
+            }
+        };
+
+        const addVariant = (modelId) => {
+            const model = state.models.find(m => m.id === modelId);
+            if (model) {
+                const newVariant = {
+                    id: `variant_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+                    color: '',
+                    sizes: generateDefaultSizes()
+                };
+                model.variants.push(newVariant);
+                renderModel(modelId);
+                saveState();
+            }
+        };
+
+        const removeVariant = (modelId, variantId) => {
+            const model = state.models.find(m => m.id === modelId);
+            if (model) {
+                model.variants = model.variants.filter(v => v.id !== variantId);
+                renderModel(modelId);
+                renderSummary();
+                saveState();
+            }
+        };
+
+        const updateVariant = (modelId, variantId, field, value) => {
+            const model = state.models.find(m => m.id === modelId);
+            const variant = model?.variants.find(v => v.id === variantId);
+            if (variant) {
+                variant[field] = value;
+                saveState();
+            }
+        };
+
+        const updateVariantSizeQty = (modelId, variantId, size, qty) => {
+            const model = state.models.find(m => m.id === modelId);
+            const variant = model?.variants.find(v => v.id === variantId);
+            const sizeData = variant?.sizes.find(s => s.size === size);
+            if (sizeData) {
+                sizeData.qty = parseInt(qty, 10) || 0;
+                renderModel(modelId);
+                renderSummary();
+                saveState();
+            }
+        };
+
+        const renderModels = () => {
+            document.getElementById('models-list').innerHTML = state.models.map(getModelHtml).join('');
+        };
+
+        const renderModel = (modelId) => {
+            const model = state.models.find(m => m.id === modelId);
+            const el = document.getElementById(model.id);
+            if (model && el) {
+                el.outerHTML = getModelHtml(model);
+            }
+        };
+
+        const getModelHtml = (model) => {
+            const image = state.images.find(img => img.id === model.imageId);
+            const modelTotalPairs = model.variants.reduce((sum, v) => sum + v.sizes.reduce((s, size) => s + size.qty, 0), 0);
+            const modelSubtotal = modelTotalPairs * model.price;
+
+            return `
+            <div id="${model.id}" class="bg-white p-6 rounded-lg shadow-md border-l-4 border-indigo-500 space-y-4">
+                <div class="flex flex-wrap md:flex-nowrap gap-6">
+                    <div class="flex-shrink-0 w-full md:w-32 text-center space-y-2">
+                        <div onclick="app.openImageSelector('${model.id}')" class="w-full h-32 bg-gray-100 rounded-lg flex items-center justify-center cursor-pointer border-2 border-dashed hover:border-indigo-500 transition-colors">
+                            ${image ? `<img src="${image.dataUrl}" class="w-full h-full object-cover rounded-md">` : '<span class="text-gray-400 text-sm">Clique para selecionar imagem</span>'}
+                        </div>
+                    </div>
+                    <div class="flex-grow w-full">
+                        <div class="flex justify-between items-start mb-3">
+                            <input type="text" value="${model.name}" oninput="app.updateModel('${model.id}', 'name', this.value)" class="text-xl font-bold w-full p-1 -ml-1 rounded-md focus:bg-gray-100 outline-none">
+                            <button onclick="app.removeModel('${model.id}')" title="Remover Modelo" class="text-gray-400 hover:text-red-500 transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
+                            </button>
+                        </div>
+                         <div>
+                            <label class="block text-sm font-medium text-gray-700">Preço Unitário (R$, opcional)</label>
+                            <input type="number" value="${model.price}" oninput="app.updateModel('${model.id}', 'price', parseFloat(this.value) || 0)" min="0" step="0.01" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm p-2">
+                        </div>
+                    </div>
+                </div>
+                <div class="space-y-4">
+                    ${model.variants.map(variant => getVariantHtml(model.id, variant)).join('')}
+                </div>
+                <div class="border-t pt-4 space-y-2">
+                    <button onclick="app.addVariant('${model.id}')" class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-lg transition-colors text-sm">+ Adicionar Cor</button>
+                    <div class="flex justify-end gap-4 text-md font-semibold">
+                        <span>Total Pares (Modelo): <span class="text-indigo-600">${modelTotalPairs}</span></span>
+                        ${model.price > 0 ? `<span>Subtotal (Modelo): <span class="text-green-600">R$ ${modelSubtotal.toFixed(2)}</span></span>` : ''}
+                    </div>
+                </div>
+            </div>`;
+        };
+        
+        const getVariantHtml = (modelId, variant) => {
+            const variantTotalPairs = variant.sizes.reduce((sum, s) => sum + s.qty, 0);
+            return `
+            <div class="p-4 rounded-md bg-gray-50 border">
+                <div class="flex justify-between items-center mb-3">
+                    <input type="text" value="${variant.color}" oninput="app.updateVariant('${modelId}', '${variant.id}', 'color', this.value)" placeholder="Nome da Cor" class="font-bold w-full p-1 rounded-md focus:bg-white outline-none">
+                    <button onclick="app.removeVariant('${modelId}', '${variant.id}')" title="Remover Cor" class="text-gray-400 hover:text-red-500 transition-colors">
+                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                    </button>
+                </div>
+                <div class="grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 gap-2">
+                    ${variant.sizes.map(s => `
+                        <div class="text-center">
+                            <label class="text-xs font-bold">${s.size}</label>
+                            <input type="number" value="${s.qty}" oninput="app.updateVariantSizeQty('${modelId}', '${variant.id}', '${s.size}', this.value)" min="0" class="w-full text-center rounded-md border-gray-300 shadow-sm text-sm p-1">
+                        </div>
+                    `).join('')}
+                </div>
+                <div class="mt-3 text-right text-sm font-semibold">
+                    <span>Total Pares (Cor): <span class="text-indigo-600">${variantTotalPairs}</span></span>
+                </div>
+            </div>
+            `;
+        };
+
+        const renderSummary = () => {
+            const summaryDetails = document.getElementById('summary-details');
+            
+            const totalItems = state.models.reduce((sum, model) => sum + model.variants.reduce((vSum, v) => vSum + v.sizes.reduce((sSum, s) => sSum + s.qty, 0), 0), 0);
+            
+            const subtotal = state.models.reduce((sum, model) => {
+                const modelTotalPairs = model.variants.reduce((vSum, v) => vSum + v.sizes.reduce((sSum, s) => sSum + s.qty, 0), 0);
+                return sum + (modelTotalPairs * model.price);
+            }, 0);
+            
+            let discountAmount = 0;
+            if(state.config.discountType === 'percentage') {
+                discountAmount = (subtotal * state.config.discountValue) / 100;
+            } else {
+                discountAmount = state.config.discountValue;
+            }
+
+            const shipping = state.config.shipping || 0;
+            const total = subtotal - discountAmount + shipping;
+
+            summaryDetails.innerHTML = `
+                <div class="space-y-2 text-sm">
+                    ${subtotal > 0 ? `<div class="flex justify-between"><span>Subtotal:</span> <span class="font-semibold">R$ ${subtotal.toFixed(2)}</span></div>` : ''}
+                    <div class="flex justify-between"><span>Total Geral de Pares:</span> <span class="font-semibold">${totalItems}</span></div>
+                </div>
+                
+                <div class="border-t pt-4 space-y-3">
+                    <div class="flex items-center gap-2">
+                        <select onchange="app.updateConfig('discountType', this.value)" class="w-1/2 p-2 border rounded-md text-sm">
+                            <option value="percentage" ${state.config.discountType === 'percentage' ? 'selected' : ''}>Desconto (%)</option>
+                            <option value="fixed" ${state.config.discountType === 'fixed' ? 'selected' : ''}>Desconto (R$)</option>
+                        </select>
+                        <input type="number" value="${state.config.discountValue}" oninput="app.updateConfig('discountValue', parseFloat(this.value) || 0)" class="w-1/2 p-2 border rounded-md text-sm" placeholder="Valor">
+                    </div>
+                    ${subtotal > 0 ? `<div class="flex justify-between items-center text-sm">
+                        <span>Valor do Desconto:</span> 
+                        <span class="font-semibold text-red-500">- R$ ${discountAmount.toFixed(2)}</span>
+                    </div>` : ''}
+
+                    <div class="flex items-center gap-2">
+                        <label class="w-1/2 text-sm">Frete (R$)</label>
+                        <input type="number" value="${state.config.shipping}" oninput="app.updateConfig('shipping', parseFloat(this.value) || 0)" class="w-1/2 p-2 border rounded-md text-sm" placeholder="Valor">
+                    </div>
+                </div>
+
+                ${subtotal > 0 || shipping > 0 ? `<div class="border-t pt-4 mt-4">
+                    <div class="flex justify-between text-xl font-bold text-gray-800">
+                        <span>TOTAL:</span>
+                        <span>R$ ${total.toFixed(2)}</span>
+                    </div>
+                </div>` : ''}
+            `;
+            
+            summaryDetails.innerHTML += `
+                <div class="border-t pt-4 mt-4 space-y-2">
+                    <h4 class="font-semibold text-md">Informações da Empresa</h4>
+                    <div>
+                        <label class="text-sm">Nome</label>
+                        <input type="text" value="${state.config.companyName}" oninput="app.updateConfig('companyName', this.value)" class="w-full p-2 border rounded-md text-sm">
+                    </div>
+                    <div>
+                        <label class="text-sm">CNPJ</label>
+                        <input type="text" value="${state.config.companyCnpj}" oninput="app.updateConfig('companyCnpj', this.value)" class="w-full p-2 border rounded-md text-sm">
+                    </div>
+                    <div>
+                        <label class="text-sm">Contato</label>
+                        <input type="text" value="${state.config.companyContact}" oninput="app.updateConfig('companyContact', this.value)" class="w-full p-2 border rounded-md text-sm">
+                    </div>
+                    <h4 class="font-semibold text-md pt-2">Observações Gerais</h4>
+                    <textarea id="main-general-notes" oninput="app.updateConfig('generalNotes', this.value)" class="w-full h-24 p-2 border rounded-md text-sm">${state.config.generalNotes}</textarea>
+                </div>
+            `;
+        };
+
+        const updateConfig = (field, value) => {
+            state.config[field] = value;
+            if(field !== 'generalNotes' && field !== 'companyName' && field !== 'companyCnpj' && field !== 'companyContact') {
+                renderSummary();
+            }
+            saveState();
+        };
+
+        const clearAllData = async () => {
+            if (!await showConfirm('ATENÇÃO! Isso apagará TODOS os dados do orçamento atual. Deseja continuar?')) return;
+             db.clearImages(() => {
+                state.images = [];
+                state.models = [];
+                saveState();
+                renderAll();
+             });
+        };
+
+        const exportJson = () => {
+            const dataStr = JSON.stringify(state, null, 2);
+            const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
+            const exportFileDefaultName = `orcamento_${new Date().toISOString().slice(0,10)}.json`;
+            const linkElement = document.createElement('a');
+            linkElement.setAttribute('href', dataUri);
+            linkElement.setAttribute('download', exportFileDefaultName);
+            linkElement.click();
+        };
+
+        const importJson = () => {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.json,application/json';
+            input.onchange = e => {
+                const file = e.target.files[0];
+                const reader = new FileReader();
+                reader.onload = readerEvent => {
+                    try {
+                        const importedState = JSON.parse(readerEvent.target.result);
+                        if (importedState.models && importedState.config && importedState.images) {
+                            db.clearImages(() => {
+                                const imagePromises = importedState.images.map(img => new Promise(resolve => db.addImage(img, resolve)));
+                                Promise.all(imagePromises).then(() => {
+                                    state = importedState;
+                                    saveState();
+                                    renderAll();
+                                    showAlert('Orçamento importado com sucesso!');
+                                });
+                            });
+                        } else { showAlert('Arquivo JSON parece ser inválido.'); }
+                    } catch (error) { showAlert('Erro ao ler o arquivo JSON.'); console.error(error); }
+                }
+                reader.readAsText(file, 'UTF-8');
+            };
+            input.click();
+        };
+        
+        const preparePdfContent = () => {
+            document.getElementById('pdf-quote-number').textContent = `ORC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${String(Date.now()).slice(-4)}`;
+            document.getElementById('pdf-quote-date').textContent = new Date().toLocaleDateString('pt-BR');
+            
+            document.getElementById('pdf-company-name-static').textContent = state.config.companyName;
+            document.getElementById('pdf-company-cnpj-static').textContent = state.config.companyCnpj;
+            document.getElementById('pdf-company-contact-static').textContent = state.config.companyContact;
+            document.getElementById('pdf-general-notes-static').innerText = state.config.generalNotes;
+            
+            document.getElementById('pdf-logo').src = state.config.logo;
+            
+            const mainContent = document.getElementById('pdf-main-content');
+            mainContent.innerHTML = `
+                <table class="w-full text-left text-sm border-collapse">
+                    <thead>
+                        <tr class="bg-gray-200">
+                            <th class="p-2 border font-bold w-16">Imagem</th>
+                            <th class="p-2 border font-bold">Modelo & Cor</th>
+                            <th class="p-2 border font-bold text-center">Grade</th>
+                            <th class="p-2 border font-bold text-right w-24">Pares</th>
+                            ${state.models.some(m => m.price > 0) ? `
+                            <th class="p-2 border font-bold text-right w-24">Preço Unit.</th>
+                            <th class="p-2 border font-bold text-right w-28">Subtotal</th>` : ''}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${state.models.flatMap(model => {
+                            const image = state.images.find(img => img.id === model.imageId);
+                            return model.variants.map(variant => {
+                                const variantTotalPairs = variant.sizes.reduce((sum, s) => sum + s.qty, 0);
+                                const variantSubtotal = variantTotalPairs * model.price;
+                                return `
+                                <tr class="border-b">
+                                    <td class="p-2 border align-top">
+                                        ${image ? `<img src="${image.dataUrl}" class="w-16 h-16 object-cover rounded-md">` : '<div class="w-16 h-16 bg-gray-100 rounded-md"></div>'}
+                                    </td>
+                                    <td class="p-2 border align-top">
+                                        <p class="font-bold">${model.name}</p>
+                                        <p class="text-xs text-gray-600">${variant.color}</p>
+                                    </td>
+                                    <td class="p-2 border align-top">
+                                        <div class="grid grid-cols-5 gap-x-2 gap-y-1">
+                                            ${variant.sizes.filter(s => s.qty > 0).map(s => `<div><span class="font-bold">${s.size}</span>:<span>${s.qty}</span></div>`).join('')}
+                                        </div>
+                                    </td>
+                                    <td class="p-2 border align-top text-right font-semibold">${variantTotalPairs}</td>
+                                    ${model.price > 0 ? `
+                                    <td class="p-2 border align-top text-right">R$ ${model.price.toFixed(2)}</td>
+                                    <td class="p-2 border align-top text-right font-semibold">R$ ${variantSubtotal.toFixed(2)}</td>` : ''}
+                                </tr>`;
+                            }).join('');
+                        }).join('')}
+                    </tbody>
+                </table>`;
+
+            const subtotal = state.models.reduce((sum, model) => sum + model.variants.reduce((vSum, v) => vSum + v.sizes.reduce((sSum, s) => sSum + s.qty, 0), 0) * model.price, 0);
+            const discountAmount = state.config.discountType === 'percentage' ? (subtotal * state.config.discountValue) / 100 : state.config.discountValue;
+            const shipping = state.config.shipping || 0;
+            const total = subtotal - discountAmount + shipping;
+
+            if (subtotal > 0 || shipping > 0) {
+                 mainContent.innerHTML += `
+                    <div class="flex justify-end mt-6"><div class="w-1/3 space-y-2">
+                        <div class="flex justify-between"><span>Subtotal:</span> <span>R$ ${subtotal.toFixed(2)}</span></div>
+                        ${discountAmount > 0 ? `<div class="flex justify-between"><span>Desconto:</span> <span class="text-red-500">- R$ ${discountAmount.toFixed(2)}</span></div>` : ''}
+                        ${shipping > 0 ? `<div class="flex justify-between"><span>Frete:</span> <span>R$ ${shipping.toFixed(2)}</span></div>` : ''}
+                        <div class="flex justify-between text-lg font-bold border-t pt-2"><span>TOTAL:</span> <span>R$ ${total.toFixed(2)}</span></div>
+                    </div></div>`;
+            }
+        };
+
+        const generatePdf = async () => {
+            if (state.models.length === 0) {
+                showAlert("Adicione pelo menos um modelo ao pedido para gerar o PDF."); 
+                return;
+            }
+
+            const pdfButton = document.querySelector('button[onclick="app.generatePdf()"]');
+            const originalButtonText = pdfButton.innerHTML;
+            pdfButton.innerHTML = 'Gerando...';
+            pdfButton.disabled = true;
+
+            try {
+                preparePdfContent();
+                
+                const { jsPDF } = window.jspdf;
+                const content = document.getElementById('pdf-content');
+                
+                const canvas = await html2canvas(content, { scale: 2, useCORS: true });
+                
+                const imgData = canvas.toDataURL('image/png');
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = pdf.internal.pageSize.getHeight();
+                const canvasRatio = canvas.height / canvas.width;
+                const imgHeight = pdfWidth * canvasRatio;
+                let heightLeft = imgHeight;
+                let position = 0;
+
+                pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
+                heightLeft -= pdfHeight;
+
+                while (heightLeft > 0) {
+                    position -= pdfHeight;
+                    pdf.addPage();
+                    pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
+                    heightLeft -= pdfHeight;
+                }
+                pdf.save(`orcamento_${new Date().toISOString().slice(0,10)}.pdf`);
+            } catch (error) {
+                console.error("Erro ao gerar PDF:", error);
+                showAlert("Ocorreu um erro ao gerar o PDF. Verifique o console para mais detalhes (F12).");
+            } finally {
+                pdfButton.innerHTML = originalButtonText;
+                pdfButton.disabled = false;
+            }
+        };
+
+        const applyMasterGrid = async () => {
+            const gridInputs = document.querySelectorAll('#master-grid-inputs input');
+            const masterQuantities = Array.from(gridInputs).map(input => parseInt(input.value, 10) || 0);
+
+            if (masterQuantities.every(qty => qty === 0)) {
+                showAlert('Por favor, insira pelo menos uma quantidade na grade padrão.');
+                return;
+            }
+
+            if (!await showConfirm('Isso substituirá as quantidades de TODAS as grades de TODOS os modelos. Deseja continuar?')) {
+                return;
+            }
+
+            state.models.forEach(model => {
+                model.variants.forEach(variant => {
+                    variant.sizes.forEach((size, index) => {
+                        if (index < masterQuantities.length) {
+                            size.qty = masterQuantities[index];
+                        }
+                    });
+                });
+            });
+
+            renderAll();
+            saveState();
+            showAlert('Grade padrão aplicada a todos os modelos com sucesso!');
+        };
+        
+        const applyMasterColors = async () => {
+            const colorCheckboxes = document.querySelectorAll('#master-colors-inputs input:checked');
+            const selectedColors = Array.from(colorCheckboxes).map(cb => cb.value);
+
+            if (selectedColors.length === 0) {
+                showAlert('Por favor, selecione pelo menos uma cor.');
+                return;
+            }
+
+            if (!await showConfirm('Isso irá definir as cores de TODOS os modelos para as selecionadas, adicionando ou removendo conforme necessário. As grades de cores existentes serão mantidas. Deseja continuar?')) {
+                return;
+            }
+
+            state.models.forEach(model => {
+                const existingVariants = [...model.variants];
+                const newVariants = [];
+
+                selectedColors.forEach(color => {
+                    const existingVariant = existingVariants.find(v => v.color === color);
+                    if (existingVariant) {
+                        newVariants.push(existingVariant);
+                    } else {
+                        newVariants.push({
+                            id: `variant_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+                            color: color,
+                            sizes: generateDefaultSizes()
+                        });
+                    }
+                });
+                model.variants = newVariants;
+            });
+
+            renderAll();
+            saveState();
+            showAlert('Cores aplicadas a todos os modelos com sucesso!');
+        };
+        
+        return {
+            init, handleFiles, removeImage, addModel, removeModel, updateModel, openImageSelector,
+            closeImageSelector, selectImageForModel, updateConfig, clearAllData, exportJson, importJson,
+            generatePdf, addVariant, removeVariant, updateVariant, updateVariantSizeQty, applyMasterGrid,
+            applyMasterColors
+        };
+    }
+
+    const app = App();
+    document.addEventListener('DOMContentLoaded', app.init);
+    </script>
+</body>
+</html>
+
