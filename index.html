@@ -19,11 +19,9 @@
     <!-- Bibliotecas via CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="https://kit.fontawesome.com/a076d05399.js" crossorigin="anonymous"></script> <!-- Ícones -->
-
+    
     <style>
-        /* Estilos personalizados e para impressão */
+        /* Estilos personalizados */
         :root {
             --primary-color: #4f46e5;
             --secondary-color: #10b981;
@@ -35,8 +33,6 @@
         .main-grid {
             grid-template-columns: 300px 1fr 380px;
         }
-        .print-only { display: none; }
-        .no-print { display: block; }
         
         .drag-over {
             border-style: solid;
@@ -76,28 +72,13 @@
         input:invalid {
            border-color: #ef4444;
         }
-        
-        /* Estilos de Impressão */
-        @media print {
-            body { background-color: #fff; }
-            .main-grid { display: block; }
-            .print-only { display: block; }
-            .no-print { display: none; }
-            #pdf-content {
-                box-shadow: none !important;
-                border: none !important;
-                padding: 0 !important;
-                margin: 0 !important;
-            }
-            .page-break { page-break-after: always; }
-        }
     </style>
 </head>
 <body class="font-sans text-gray-800">
 
     <div id="app" class="p-4 md:p-8">
         
-        <header class="bg-white p-6 rounded-lg shadow-md mb-8 no-print">
+        <header class="bg-white p-6 rounded-lg shadow-md mb-8">
             <div class="flex flex-wrap justify-between items-center gap-4">
                 <h1 class="text-3xl font-bold text-gray-800">Gerador de Orçamentos</h1>
                 <div class="flex items-center gap-4">
@@ -109,7 +90,7 @@
             </div>
         </header>
 
-        <div id="bulk-tools" class="bg-white p-6 rounded-lg shadow-md mb-8 no-print">
+        <div id="bulk-tools" class="bg-white p-6 rounded-lg shadow-md mb-8">
             <h3 class="font-bold text-xl mb-4 border-b pb-2">Ferramentas em Massa</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                 <div class="space-y-4">
@@ -132,7 +113,7 @@
         <main class="grid gap-8 lg:main-grid">
             
             <!-- COLUNA 1: UPLOAD DE IMAGENS -->
-            <aside id="image-panel" class="bg-white p-6 rounded-lg shadow-md no-print space-y-6 self-start">
+            <aside id="image-panel" class="bg-white p-6 rounded-lg shadow-md space-y-6 self-start">
                 <h2 class="text-xl font-bold border-b pb-2">1. Enviar Imagens</h2>
                 <div id="drop-zone" class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center cursor-pointer transition-all hover:bg-gray-50">
                     <p class="text-gray-500">Arraste e solte imagens aqui ou clique para selecionar</p>
@@ -145,7 +126,7 @@
 
             <!-- COLUNA 2: MODELOS -->
             <section id="models-panel" class="space-y-6">
-                <div class="flex justify-between items-center no-print">
+                <div class="flex justify-between items-center">
                     <h2 class="text-xl font-bold">2. Modelos do Pedido</h2>
                     <button onclick="app.addModel()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition-colors">+ Adicionar Modelo</button>
                 </div>
@@ -155,7 +136,7 @@
             </section>
 
             <!-- COLUNA 3: RESUMO DO PEDIDO -->
-            <aside id="summary-panel" class="bg-white p-6 rounded-lg shadow-md no-print self-start">
+            <aside id="summary-panel" class="bg-white p-6 rounded-lg shadow-md self-start">
                  <h2 class="text-xl font-bold border-b pb-2 mb-4">3. Resumo do Pedido</h2>
                  <div id="summary-details" class="space-y-4">
                     <!-- Detalhes do resumo aqui -->
@@ -185,48 +166,6 @@
             </div>
         </div>
     </div>
-
-    <!-- CONTEÚDO PARA PDF (invisível) -->
-    <div id="pdf-container" class="print-only">
-        <div id="pdf-content" class="p-8 bg-white">
-            <!-- Cabeçalho do PDF -->
-            <header id="pdf-header" class="flex justify-between items-start border-b-2 border-gray-800 pb-4 mb-8">
-                <div class="flex items-center gap-4">
-                    <img id="pdf-logo" src="https://placehold.co/150x50/e2e8f0/e2e8f0?text=." alt="Logo" class="w-36 h-auto">
-                    <div>
-                        <p id="pdf-company-name-static" class="text-2xl font-bold"></p>
-                        <p id="pdf-company-cnpj-static" class="text-sm text-gray-600"></p>
-                        <p id="pdf-company-contact-static" class="text-sm text-gray-600"></p>
-                    </div>
-                </div>
-                <div class="text-right">
-                    <h2 class="text-2xl font-bold text-gray-800">ORÇAMENTO</h2>
-                    <p class="text-sm"><strong>Nº:</strong> <span id="pdf-quote-number"></span></p>
-                    <p class="text-sm"><strong>Data:</strong> <span id="pdf-quote-date"></span></p>
-                </div>
-            </header>
-            
-            <!-- Conteúdo Principal do PDF -->
-            <main id="pdf-main-content" class="mb-8">
-                <!-- A lista de modelos para o PDF será inserida aqui -->
-            </main>
-            
-            <!-- Rodapé do PDF -->
-            <footer id="pdf-footer" class="border-t pt-4">
-                <div class="flex justify-between items-end">
-                    <div class="w-2/3">
-                        <h4 class="font-bold mb-1">Observações Gerais:</h4>
-                        <div id="pdf-general-notes-static" class="text-xs whitespace-pre-wrap"></div>
-                    </div>
-                    <div class="w-1/3 text-center">
-                        <div class="w-full h-px bg-gray-600 mt-12 mb-1"></div>
-                        <p class="text-sm">Assinatura</p>
-                    </div>
-                </div>
-            </footer>
-        </div>
-    </div>
-
 
     <script>
     // --- MÓDULO DE BANCO DE DADOS (IndexedDB) ---
@@ -761,81 +700,10 @@
             };
             input.click();
         };
-        
-        const preparePdfContent = () => {
-            document.getElementById('pdf-quote-number').textContent = `ORC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${String(Date.now()).slice(-4)}`;
-            document.getElementById('pdf-quote-date').textContent = new Date().toLocaleDateString('pt-BR');
-            
-            document.getElementById('pdf-company-name-static').textContent = state.config.companyName;
-            document.getElementById('pdf-company-cnpj-static').textContent = state.config.companyCnpj;
-            document.getElementById('pdf-company-contact-static').textContent = state.config.companyContact;
-            document.getElementById('pdf-general-notes-static').innerText = state.config.generalNotes;
-            
-            document.getElementById('pdf-logo').src = state.config.logo;
-            
-            const mainContent = document.getElementById('pdf-main-content');
-            mainContent.innerHTML = `
-                <table class="w-full text-left text-sm border-collapse">
-                    <thead>
-                        <tr class="bg-gray-200">
-                            <th class="p-2 border font-bold w-16">Imagem</th>
-                            <th class="p-2 border font-bold">Modelo & Cor</th>
-                            <th class="p-2 border font-bold text-center">Grade</th>
-                            <th class="p-2 border font-bold text-right w-24">Pares</th>
-                            ${state.models.some(m => m.price > 0) ? `
-                            <th class="p-2 border font-bold text-right w-24">Preço Unit.</th>
-                            <th class="p-2 border font-bold text-right w-28">Subtotal</th>` : ''}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${state.models.flatMap(model => {
-                            const image = state.images.find(img => img.id === model.imageId);
-                            return model.variants.map(variant => {
-                                const variantTotalPairs = variant.sizes.reduce((sum, s) => sum + s.qty, 0);
-                                const variantSubtotal = variantTotalPairs * model.price;
-                                return `
-                                <tr class="border-b">
-                                    <td class="p-2 border align-top">
-                                        ${image ? `<img src="${image.dataUrl}" class="w-16 h-16 object-cover rounded-md">` : '<div class="w-16 h-16 bg-gray-100 rounded-md"></div>'}
-                                    </td>
-                                    <td class="p-2 border align-top">
-                                        <p class="font-bold">${model.name}</p>
-                                        <p class="text-xs text-gray-600">${variant.color}</p>
-                                    </td>
-                                    <td class="p-2 border align-top">
-                                        <div class="grid grid-cols-5 gap-x-2 gap-y-1">
-                                            ${variant.sizes.filter(s => s.qty > 0).map(s => `<div><span class="font-bold">${s.size}</span>:<span>${s.qty}</span></div>`).join('')}
-                                        </div>
-                                    </td>
-                                    <td class="p-2 border align-top text-right font-semibold">${variantTotalPairs}</td>
-                                    ${model.price > 0 ? `
-                                    <td class="p-2 border align-top text-right">R$ ${model.price.toFixed(2)}</td>
-                                    <td class="p-2 border align-top text-right font-semibold">R$ ${variantSubtotal.toFixed(2)}</td>` : ''}
-                                </tr>`;
-                            }).join('');
-                        }).join('')}
-                    </tbody>
-                </table>`;
-
-            const subtotal = state.models.reduce((sum, model) => sum + model.variants.reduce((vSum, v) => vSum + v.sizes.reduce((sSum, s) => sSum + s.qty, 0), 0) * model.price, 0);
-            const discountAmount = state.config.discountType === 'percentage' ? (subtotal * state.config.discountValue) / 100 : state.config.discountValue;
-            const shipping = state.config.shipping || 0;
-            const total = subtotal - discountAmount + shipping;
-
-            if (subtotal > 0 || shipping > 0) {
-                 mainContent.innerHTML += `
-                    <div class="flex justify-end mt-6"><div class="w-1/3 space-y-2">
-                        <div class="flex justify-between"><span>Subtotal:</span> <span>R$ ${subtotal.toFixed(2)}</span></div>
-                        ${discountAmount > 0 ? `<div class="flex justify-between"><span>Desconto:</span> <span class="text-red-500">- R$ ${discountAmount.toFixed(2)}</span></div>` : ''}
-                        ${shipping > 0 ? `<div class="flex justify-between"><span>Frete:</span> <span>R$ ${shipping.toFixed(2)}</span></div>` : ''}
-                        <div class="flex justify-between text-lg font-bold border-t pt-2"><span>TOTAL:</span> <span>R$ ${total.toFixed(2)}</span></div>
-                    </div></div>`;
-            }
-        };
 
         const generatePdf = async () => {
             if (state.models.length === 0) {
-                showAlert("Adicione pelo menos um modelo ao pedido para gerar o PDF."); 
+                showAlert("Adicione pelo menos um modelo ao pedido para gerar o PDF.");
                 return;
             }
 
@@ -844,38 +712,206 @@
             pdfButton.innerHTML = 'Gerando...';
             pdfButton.disabled = true;
 
+            const loadLogo = () => {
+                return new Promise((resolve, reject) => {
+                    const img = new Image();
+                    img.crossOrigin = "Anonymous";
+                    img.onload = () => {
+                        try {
+                            const canvas = document.createElement('canvas');
+                            canvas.width = img.naturalWidth;
+                            canvas.height = img.naturalHeight;
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(img, 0, 0);
+                            const dataUrl = canvas.toDataURL('image/png');
+                            resolve(dataUrl);
+                        } catch (e) {
+                            reject(e);
+                        }
+                    };
+                    img.onerror = (e) => reject(e);
+                    // Adiciona um parâmetro para evitar problemas de cache com imagens de placeholder
+                    const url = new URL(state.config.logo);
+                    if (url.hostname.includes('placehold')) {
+                         url.searchParams.set('t', new Date().getTime());
+                    }
+                    img.src = url.toString();
+                });
+            };
+
             try {
-                preparePdfContent();
-                
+                const logoDataUrl = await loadLogo();
                 const { jsPDF } = window.jspdf;
-                const content = document.getElementById('pdf-content');
-                
-                const canvas = await html2canvas(content, { scale: 2, useCORS: true });
-                
-                const imgData = canvas.toDataURL('image/png');
-                const pdf = new jsPDF('p', 'mm', 'a4');
-                const pdfWidth = pdf.internal.pageSize.getWidth();
-                const pdfHeight = pdf.internal.pageSize.getHeight();
-                const canvasRatio = canvas.height / canvas.width;
-                const imgHeight = pdfWidth * canvasRatio;
-                let heightLeft = imgHeight;
-                let position = 0;
+                const doc = new jsPDF('p', 'mm', 'a4');
 
-                pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
-                heightLeft -= pdfHeight;
+                const pageHeight = doc.internal.pageSize.getHeight();
+                const pageWidth = doc.internal.pageSize.getWidth();
+                const margin = 15;
+                let y = 0;
 
-                while (heightLeft > 0) {
-                    position -= pdfHeight;
-                    pdf.addPage();
-                    pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
-                    heightLeft -= pdfHeight;
+                const drawHeader = () => {
+                    doc.addImage(logoDataUrl, 'PNG', margin, 10, 40, 15);
+                    
+                    doc.setFontSize(12);
+                    doc.setFont(undefined, 'bold');
+                    doc.text(state.config.companyName, margin + 45, 15);
+                    doc.setFontSize(9);
+                    doc.setFont(undefined, 'normal');
+                    doc.text(state.config.companyCnpj, margin + 45, 20);
+                    doc.text(state.config.companyContact, margin + 45, 25);
+                    
+                    doc.setFontSize(20);
+                    doc.setFont(undefined, 'bold');
+                    doc.text("ORÇAMENTO", pageWidth - margin, 15, { align: 'right' });
+                    doc.setFontSize(9);
+                    doc.setFont(undefined, 'normal');
+                    doc.text(`Nº: ORC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${String(Date.now()).slice(-4)}`, pageWidth - margin, 21, { align: 'right' });
+                    doc.text(`Data: ${new Date().toLocaleDateString('pt-BR')}`, pageWidth - margin, 26, { align: 'right' });
+
+                    y = 35;
+                    doc.setDrawColor(180);
+                    doc.line(margin, y, pageWidth - margin, y);
+                    y += 8;
+                };
+
+                drawHeader();
+
+                for (const model of state.models) {
+                    const modelImage = state.images.find(img => img.id === model.imageId);
+                    let requiredHeight = 25 + (model.variants.length * 25);
+                    if (y + requiredHeight > pageHeight - margin) {
+                        doc.addPage();
+                        drawHeader();
+                    }
+                    const modelStartY = y;
+
+                    if (modelImage) {
+                        try { doc.addImage(modelImage.dataUrl, 'JPEG', margin, y, 25, 25); } catch (e) { console.error(e); }
+                    } else {
+                        doc.setDrawColor(200);
+                        doc.rect(margin, y, 25, 25, 'D');
+                    }
+
+                    let detailsX = margin + 30;
+                    doc.setFontSize(14);
+                    doc.setFont(undefined, 'bold');
+                    doc.text(model.name, detailsX, y + 7);
+                    doc.setFont(undefined, 'normal');
+                    if (model.price > 0) {
+                        doc.setFontSize(9);
+                        doc.text(`Preço Unitário: R$ ${model.price.toFixed(2)}`, detailsX, y + 13);
+                    }
+                    y += 18;
+
+                    for (const variant of model.variants) {
+                        const variantTotalPairs = variant.sizes.reduce((sum, s) => sum + s.qty, 0);
+                        if (y + 20 > pageHeight - margin) {
+                            doc.addPage();
+                            drawHeader();
+                            y += 5;
+                        }
+
+                        doc.setFontSize(10);
+                        doc.setFont(undefined, 'bold');
+                        doc.text(variant.color, detailsX, y);
+                        doc.setFont(undefined, 'normal');
+
+                        let gridX = detailsX;
+                        let gridY = y + 3;
+                        const cellWidth = 10;
+                        const cellHeight = 5;
+
+                        doc.setFontSize(7);
+                        doc.setDrawColor(150);
+                        variant.sizes.forEach(size => {
+                            doc.rect(gridX, gridY, cellWidth, cellHeight);
+                            doc.text(size.size, gridX + cellWidth / 2, gridY + 3, { align: 'center' });
+                            gridX += cellWidth;
+                        });
+
+                        gridY += cellHeight;
+                        gridX = detailsX;
+                        variant.sizes.forEach(size => {
+                            doc.rect(gridX, gridY, cellWidth, cellHeight);
+                            doc.text(String(size.qty > 0 ? size.qty : '-'), gridX + cellWidth / 2, gridY + 3, { align: 'center' });
+                            gridX += cellWidth;
+                        });
+
+                        doc.setFontSize(9);
+                        doc.setFont(undefined, 'bold');
+                        doc.text(`Total Pares: ${variantTotalPairs}`, gridX + 5, gridY + 3.5);
+                        doc.setFont(undefined, 'normal');
+
+                        y = gridY + cellHeight + 5;
+                    }
+
+                    let finalModelY = Math.max(modelStartY + 28, y);
+                    doc.setDrawColor(220);
+                    doc.line(margin, finalModelY, pageWidth - margin, finalModelY);
+                    y = finalModelY + 5;
                 }
-                pdf.save(`orcamento_${new Date().toISOString().slice(0,10)}.pdf`);
+
+                const subtotal = state.models.reduce((sum, model) => {
+                    const modelTotalPairs = model.variants.reduce((vSum, v) => vSum + v.sizes.reduce((sSum, s) => sSum + s.qty, 0), 0);
+                    return sum + (modelTotalPairs * model.price);
+                }, 0);
+                const totalItems = state.models.reduce((sum, model) => sum + model.variants.reduce((vSum, v) => vSum + v.sizes.reduce((sSum, s) => sSum + s.qty, 0), 0), 0);
+                let discountAmount = state.config.discountType === 'percentage' ? (subtotal * state.config.discountValue) / 100 : state.config.discountValue;
+                const shipping = state.config.shipping || 0;
+                const total = subtotal - discountAmount + shipping;
+                let finalBlockY = y;
+                if (finalBlockY + 50 > pageHeight - margin) {
+                    doc.addPage();
+                    drawHeader();
+                    finalBlockY = y;
+                }
+                if (subtotal > 0) {
+                    const totalsX = pageWidth / 2;
+                    doc.setFontSize(10);
+                    doc.text(`Subtotal:`, totalsX, finalBlockY);
+                    doc.text(`R$ ${subtotal.toFixed(2)}`, pageWidth - margin, finalBlockY, { align: 'right' });
+                    finalBlockY += 6;
+                    if (discountAmount > 0) {
+                        doc.text(`Desconto:`, totalsX, finalBlockY);
+                        doc.text(`- R$ ${discountAmount.toFixed(2)}`, pageWidth - margin, finalBlockY, { align: 'right' });
+                        finalBlockY += 6;
+                    }
+                    if (shipping > 0) {
+                        doc.text(`Frete:`, totalsX, finalBlockY);
+                        doc.text(`R$ ${shipping.toFixed(2)}`, pageWidth - margin, finalBlockY, { align: 'right' });
+                        finalBlockY += 6;
+                    }
+                    doc.setDrawColor(180);
+                    doc.line(totalsX - 2, finalBlockY, pageWidth - margin, finalBlockY);
+                    finalBlockY += 6;
+                    doc.setFontSize(12);
+                    doc.setFont(undefined, 'bold');
+                    doc.text(`TOTAL:`, totalsX, finalBlockY);
+                    doc.text(`R$ ${total.toFixed(2)}`, pageWidth - margin, finalBlockY, { align: 'right' });
+                    doc.setFont(undefined, 'normal');
+                }
+                
+                doc.setFontSize(12);
+                doc.setFont(undefined, 'bold');
+                doc.text(`Total Geral de Pares: ${totalItems}`, margin, finalBlockY);
+
+                let footerY = pageHeight - 40;
+                doc.setFontSize(9);
+                doc.setFont(undefined, 'bold');
+                doc.text("Observações Gerais:", margin, footerY);
+                doc.setFont(undefined, 'normal');
+                const notes = doc.splitTextToSize(state.config.generalNotes, (pageWidth / 2) - (margin * 2));
+                doc.text(notes, margin, footerY + 4);
+                
+                doc.line(pageWidth / 1.8, pageHeight - 25, pageWidth - margin, pageHeight - 25);
+                doc.text("Assinatura", (pageWidth / 1.8 + pageWidth - margin) / 2, pageHeight - 20, { align: 'center' });
+                
+                doc.save(`orcamento_${new Date().toISOString().slice(0,10)}.pdf`);
             } catch (error) {
                 console.error("Erro ao gerar PDF:", error);
-                showAlert("Ocorreu um erro ao gerar o PDF. Verifique o console para mais detalhes (F12).");
+                showAlert("Ocorreu um erro ao gerar o PDF. Uma imagem pode ter falhado ao carregar. Tente novamente.");
             } finally {
-                pdfButton.innerHTML = originalButtonText;
+                pdfButton.innerHTML = 'Gerar PDF';
                 pdfButton.disabled = false;
             }
         };
